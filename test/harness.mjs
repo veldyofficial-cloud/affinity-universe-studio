@@ -529,3 +529,34 @@ test('import: backup JSON is ingested idempotently', async () => {
   const imp = (await call('GET', 'admin/state', { cookie: admin })).data.leads.find((x) => x.date === '2026-09-09');
   assert.equal(imp.status, '보류');
 });
+
+test('munifom: CORS, validation and one subitem under 문의폼 with clean columns', async () => {
+  const { handleMunifom, submitMunifom, parseSubmission, INTERESTS, EXPECTATIONS } = await import('../lib/munifom.js');
+  const O = 'https://veldyofficial-cloud.github.io';
+  const pre = await handleMunifom(new Request('https://x/api/munifom', { method: 'OPTIONS', headers: { Origin: O } }));
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), O);
+  const bad = await handleMunifom(new Request('https://x/api/munifom', { method: 'POST', headers: { Origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' }));
+  assert.equal(bad.status, 403);
+  assert.throws(() => parseSubmission({ phone: '010-1111-2222', interests: ['x'], expectation: EXPECTATIONS[0] }), /관심사/);
+  const calls = [];
+  const fake = async (_u, init) => {
+    const { query, variables } = JSON.parse(init.body);
+    calls.push({ query, variables });
+    const d = query.includes('items(ids') ? { items: [{ id: '2925229218', name: '문의폼', board: { id: '5026530757' } }] }
+      : query.includes('boards(ids') ? { boards: [{ id: '5026530757', columns: [{ id: 'subitems', type: 'subtasks', settings_str: '{"boardIds":[5026530760]}' }] }] }
+      : query.includes('items_page_by_column_values') ? { items_page_by_column_values: { items: [{ id: '9', name: '김아진', parent_item: { id: '77' } }] } }
+      : query.includes('create_subitem') ? { create_subitem: { id: '500', board: { id: '5026530760' } } }
+      : { change_multiple_column_values: { id: '500' } };
+    return new Response(JSON.stringify({ data: d }), { status: 200 });
+  };
+  const s = parseSubmission({ phone: '010-4786-7213', interests: [INTERESTS[0], INTERESTS[2]], expectation: EXPECTATIONS[1], notes: '  아이패드 \n 있어요 ' });
+  const r = await submitMunifom(s, { token: 't' }, fake);
+  assert.equal(r.name, '문의폼 응답 · 김아진');
+  const create = calls.find((c) => c.query.includes('create_subitem'));
+  assert.equal(create.variables.p, '2925229218');
+  const vals = JSON.parse(calls.find((c) => c.query.includes('change_multiple')).variables.v);
+  assert.equal(vals.text67, '010-4786-7213');
+  assert.equal(vals.color_mkp67xev.label, '공식 홈페이지');
+  assert.match(vals.text6, /^관심사: .+ \/ .+\n기대하는 변화: .+\n아이의 이야기·질문: 아이패드 있어요$/);
+});
