@@ -1,0 +1,169 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
+/* The standalone workspace, embedded dashboard, and login share one type scale. */
+body:has(.shell, .console-main, .login-wrap, .auth-gate) {
+  --admin-body: 14px;
+  --admin-subtitle: 18px;
+  --admin-title: 24px;
+  --admin-canvas: #f6f7fb;
+  --admin-surface: #fff;
+  --admin-border: #d0d4e4;
+  --admin-muted: #535a69;
+  --admin-highlight: #eaf0ff;
+  --admin-radius: 8px;
+  --ink: #323338;
+  --muted: var(--admin-muted);
+  --line: var(--admin-border);
+  --green: #3156db;
+  background: var(--admin-canvas);
+  font: var(--admin-body)/1.55 Poppins, 'Noto Sans KR', sans-serif;
+
+  & h1, & .auth-gate h2, & .modalhead h2, & .stat strong {
+    font-size: var(--admin-title);
+    line-height: 1.35;
+    letter-spacing: normal;
+  }
+
+  & h2, & h3, & .flowstep b, & .datebox b {
+    font-size: var(--admin-subtitle);
+    line-height: 1.45;
+    letter-spacing: normal;
+  }
+
+  & :is(
+    p, small, label, button, input, textarea, select, table, th, .stat-unit,
+    .brand, .workspace, .sidefoot, .crumb, .badge, .avatar, .eyebrow, .banner,
+    .orbittag, .stat .label, .empty, .pill, .hint, .phonebrand, .course b,
+    .bubble, .integrationNote, .consent-summary, .residence-clock,
+    .sync-destinations > div > strong, .err
+  ) {
+    font-size: var(--admin-body);
+  }
+
+  & :is(.eyebrow, .brand small, .phonebrand) { letter-spacing: .04em; }
+  & :is(p, .hint) { line-height: 1.6; }
+  & ::placeholder { color: var(--admin-muted); opacity: 1; }
+
+  & .shell { grid-template-columns: 232px minmax(0, 1fr); }
+  & .sidebar {
+    width: 232px;
+    padding: 24px 16px;
+    overflow-y: auto;
+    border-right: 1px solid var(--admin-border);
+    background: var(--admin-surface);
+  }
+  & .workspace { margin: 24px 0 16px; padding: 12px 0; border-color: var(--admin-border); }
+  & .nav { gap: 4px; }
+  & .nav button { min-height: 40px; padding: 8px 12px; border-radius: var(--admin-radius); }
+  & .nav button:hover { background: var(--admin-canvas); }
+  & .nav button.active {
+    background: var(--admin-highlight);
+    color: var(--green);
+    box-shadow: none;
+    font-weight: 600;
+  }
+
+  & .main, & .console-main { min-width: 0; padding: 0 24px 32px; background: var(--admin-canvas); }
+  & .topbar { height: auto; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--admin-border); }
+  & .heading { gap: 16px; padding: 24px 0 16px; margin: 0; }
+  & .heading h1 { margin-bottom: 8px; }
+  & .heading .eyebrow { margin-bottom: 8px; }
+  & .heading > button { flex-shrink: 0; }
+
+  & :is(.grid2, .rulegrid, .stats, .editor, .funnel-cards) { gap: 16px; }
+  & :is(.panel, .stat, .hero, .previewwrap) {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface);
+  }
+  & .stat { border-top: 2px solid var(--green) !important; }
+  & .panelhead { gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-color: var(--admin-border); }
+  & .panelhead h2 { margin: 0; }
+  & .row { padding: 12px 0; border-bottom: 1px solid var(--admin-border); }
+  & .row:last-child { border-bottom: 0; }
+  & .banner { padding: 12px 16px; background: var(--admin-highlight); }
+
+  & .toolbar { gap: 8px; margin-bottom: 16px; }
+  & .toolbar [data-lead-filter] { max-width: 100%; }
+  & .toolbar #leadSearch { flex: 1 1 260px; max-width: 320px; }
+  & .toolbar .date-filter { gap: 8px; flex-wrap: wrap; }
+  & .actions { gap: 8px; }
+  & :is(.primary, button.light) {
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--admin-radius);
+  }
+  & .primary { background: var(--green); }
+  & button.light { border-color: #9da4b4; color: var(--ink); }
+  & button.light:hover { background: var(--admin-highlight); }
+  & :is(input, textarea, select) { padding: 8px 12px; border-color: #9da4b4; border-radius: var(--admin-radius); }
+  & label { margin: 16px 0 8px; }
+  & .checkrow input { padding: 0; }
+  & :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+  & .tablewrap {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface);
+  }
+  & .tablewrap table { min-width: 720px; }
+  & .console-main .tablewrap table, & table:has(#leadRows) { min-width: 980px; }
+  & th, & td { padding: 12px; border-bottom: 1px solid var(--admin-border); vertical-align: top; }
+  & th { background: var(--admin-canvas); color: var(--ink); font-weight: 600; }
+  & tbody tr:last-child td { border-bottom: 0; }
+  & tbody tr:hover { background: #f8f9ff; }
+  & td select { max-width: 100%; }
+  & td .pill { white-space: normal; }
+  & span.pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--admin-highlight);
+    color: var(--green);
+  }
+  & span.pill.gray { background: #eef0f5; color: var(--admin-muted); }
+
+  & dialog {
+    padding: 24px;
+    border-color: var(--admin-border);
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+  }
+  & .modalhead { gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--admin-border); }
+  & .modalhead h2 { margin: 0; }
+  & .modalactions { gap: 8px; flex-wrap: wrap; }
+  & .ops-sync-box, & .residence-fields { border-color: var(--admin-border); }
+
+  & .login-wrap { width: min(448px, 100%); margin: 0 auto; padding: 48px 16px; }
+  & .login-wrap .panel { padding: 24px; }
+  & .login-wrap h1 { margin: 8px 0; }
+  & .login-wrap .primary { margin-top: 16px; }
+  & .login-wrap .err { color: #a01c3f; margin-top: 8px; }
+  & .login-wrap .err:empty { display: none; }
+}
+
+@media (max-width: 1100px) {
+  body:has(.shell, .console-main) .editor { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 800px) {
+  body:has(.shell, .console-main, .login-wrap, .auth-gate) {
+    & .sidebar { width: auto; padding: 16px; border: 0; border-bottom: 1px solid var(--admin-border); }
+    & .nav { margin-top: 12px; padding-bottom: 4px; }
+    & .main, & .console-main { padding-inline: 16px; }
+    & .heading { align-items: flex-start; flex-wrap: wrap; }
+    & .panelhead { flex-wrap: wrap; }
+    & .flow { flex-wrap: wrap; }
+    & .flowstep { flex-basis: 112px; }
+  }
+}
+
+@media (max-width: 600px) {
+  body:has(.shell, .console-main, .login-wrap, .auth-gate) {
+    & .toolbar #leadSearch { max-width: 100%; }
+    & .toolbar .date-filter { width: 100%; }
+    & dialog { padding: 16px; }
+  }
+}
