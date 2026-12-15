@@ -560,3 +560,96 @@ test('munifom: CORS, validation and one subitem under 문의폼 with clean colum
   assert.equal(vals.color_mkp67xev.label, '공식 홈페이지');
   assert.match(vals.text6, /^관심사: .+ \/ .+\n기대하는 변화: .+\n아이의 이야기·질문: 아이패드 있어요$/);
 });
+
+test('munifom: roadmap validates required answers, two-goal limit and conditional other answers', async () => {
+  const { parseSubmission, ROADMAP_INTERESTS, ROADMAP_EXPECTATIONS, CLASS_TYPES, CLASS_LANGUAGES, PERSONALITIES } = await import('../lib/munifom.js');
+  const valid = {
+    schemaVersion: 2, applicantName: '홍길동', phone: '+1 (415) 555-0100', location: '미국 LA',
+    studentName: '김하늘', birthDate: '050317', classType: CLASS_TYPES[0], classLanguage: CLASS_LANGUAGES[1],
+    interests: [ROADMAP_INTERESTS[0], '기타'], interestsOther: '종이 조형',
+    expectations: [ROADMAP_EXPECTATIONS[0], '기타'], expectationsOther: '전시 준비',
+    personality: '기타', personalityOther: '꼼꼼한 편', preferredSchedule: '화요일 오후 5시',
+    alternativeSchedule: '토요일 오후 2시', notes: '기기 호환 여부가 궁금합니다.',
+  };
+  const parsed = parseSubmission(valid);
+  assert.deepEqual(parsed, valid);
+  assert.equal(parsed.birthDate, '050317');
+  for (const field of ['applicantName', 'phone', 'location', 'studentName', 'birthDate', 'classType', 'classLanguage', 'personality', 'preferredSchedule']) {
+    assert.throws(() => parseSubmission({ ...valid, [field]: '' }), { status: 400 }, `required: ${field}`);
+  }
+  for (const field of ['interests', 'expectations']) {
+    assert.throws(() => parseSubmission({ ...valid, [field]: [] }), { status: 400 }, `required: ${field}`);
+  }
+  assert.throws(() => parseSubmission({ ...valid, expectations: ROADMAP_EXPECTATIONS.slice(0, 3) }), /최대 2개/);
+  assert.throws(() => parseSubmission({ ...valid, interests: ['임의의 선택지'] }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, birthDate: '150231' }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, birthDate: 50317 }), { status: 400 });
+  assert.equal(parseSubmission({ ...valid, birthDate: '000229' }).birthDate, '000229');
+  for (const phone of ['+-------', '123456', '+1234567890123456', '010-문자-0000']) {
+    assert.throws(() => parseSubmission({ ...valid, phone }), { status: 400 });
+  }
+  for (const other of ['interestsOther', 'expectationsOther', 'personalityOther']) {
+    assert.throws(() => parseSubmission({ ...valid, [other]: '  ' }), { status: 400 });
+  }
+  const withoutOther = parseSubmission({
+    ...valid, interests: [ROADMAP_INTERESTS[0]], expectations: [ROADMAP_EXPECTATIONS[0]],
+    personality: PERSONALITIES[0], alternativeSchedule: '', notes: '',
+  });
+  assert.equal(withoutOther.interestsOther, '');
+  assert.equal(withoutOther.expectationsOther, '');
+  assert.equal(withoutOther.personalityOther, '');
+  assert.equal(withoutOther.notes, '');
+  assert.throws(() => parseSubmission({ ...valid, notes: '가'.repeat(2001) }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, schemaVersion: 3 }), { status: 400 });
+});
+
+test('munifom: roadmap stores all eight answers and reports failed answer storage', async () => {
+  const { submitMunifom, parseSubmission, ROADMAP_INTERESTS, ROADMAP_EXPECTATIONS, CLASS_TYPES } = await import('../lib/munifom.js');
+  const submission = parseSubmission({
+    schemaVersion: 2, applicantName: '홍길동', phone: '+1 (415) 555-0100', location: '미국 LA',
+    studentName: '김하늘', birthDate: '050317', classType: CLASS_TYPES[1], classLanguage: '영어',
+    interests: [ROADMAP_INTERESTS[0], '기타'], interestsOther: '종이 조형',
+    expectations: [ROADMAP_EXPECTATIONS[0], '기타'], expectationsOther: '전시 준비',
+    personality: '기타', personalityOther: '꼼꼼한 편', preferredSchedule: '화요일 오후 5시',
+    alternativeSchedule: '토요일 오후 2시', notes: '아이패드가 있어요.\n프로그램이 궁금합니다.',
+  });
+  let calls = [];
+  let failedUpdates = 0;
+  const fake = async (_url, init) => {
+    const { query, variables } = JSON.parse(init.body);
+    calls.push({ query, variables });
+    if (query.includes('change_multiple') && failedUpdates-- > 0) {
+      return new Response(JSON.stringify({ errors: [{ message: 'test write failure' }] }), { status: 200 });
+    }
+    const data = query.includes('items(ids') ? { items: [{ id: '2925229218', name: '문의폼', board: { id: '10' } }] }
+      : query.includes('boards(ids') ? { boards: [{ id: '10', columns: [{ id: 'subitems', type: 'subtasks', settings_str: '{"boardIds":[11]}' }] }] }
+      : query.includes('items_page_by_column_values') ? { items_page_by_column_values: { items: [] } }
+      : query.includes('create_subitem') ? { create_subitem: { id: '20', board: { id: '11' } } }
+      : { change_multiple_column_values: { id: '20' } };
+    return new Response(JSON.stringify({ data }), { status: 200 });
+  };
+  const result = await submitMunifom(submission, { token: 'local-test-token' }, fake);
+  assert.equal(result.name, '문의폼 응답 · 홍길동');
+  const values = JSON.parse(calls.find((c) => c.query.includes('change_multiple')).variables.v);
+  assert.equal(values.text67, submission.phone);
+  assert.equal(values.color_mkp67xev.label, '공식 홈페이지');
+  for (const [key, value] of Object.entries(submission)) {
+    if (key === 'schemaVersion') continue;
+    for (const text of Array.isArray(value) ? value : [value]) assert.ok(values.text6.includes(text), `saved: ${key}`);
+  }
+  for (let q = 1; q <= 8; q++) assert.ok(values.text6.includes(`Q${q}.`));
+  assert.ok(values.text6.includes('거주 지역 현지 시간'));
+
+  // A nonessential column error can still save the full answers in the fallback.
+  calls = [];
+  failedUpdates = 1;
+  assert.equal((await submitMunifom(submission, { token: 'local-test-token' }, fake)).id, '20');
+  const updates = calls.filter((c) => c.query.includes('change_multiple'));
+  assert.equal(updates.length, 2);
+  assert.equal(JSON.parse(updates[1].variables.v).text6, values.text6);
+
+  // If both writes fail, never show the visitor a completed submission.
+  failedUpdates = 2;
+  await assert.rejects(submitMunifom(submission, { token: 'local-test-token' }, fake), { status: 502 });
+});
+
