@@ -332,7 +332,7 @@ test('media: upload raw body, fetch, range, type/size limits', async () => {
 
 // ---------- fake Monday ----------
 function fakeMonday() {
-  const s = { items: new Map(), nextId: 1000, fail: null, calls: [] };
+  const s = { items: new Map(), updates: [], nextId: 1000, fail: null, calls: [] };
   const boards = s.boards = {
     111: { id: '111', name: '[TEST] AF DISTANCE', columns: [{ id: 'name', title: 'Name', type: 'name' }, { id: 'subitems', title: 'Subitems', type: 'subtasks', settings_str: '{"boardIds":[112]}' }] },
     112: { id: '112', name: 'Subitems of DISTANCE', columns: [{ id: 'name', type: 'name' }, { id: 'text_contact', title: '연락처', type: 'text' }, { id: 'status_1', title: '상태', type: 'status' }, { id: 'date_1', title: '트라이얼', type: 'date' }] },
@@ -353,6 +353,7 @@ function fakeMonday() {
       case 'items_page_by_column_values': return ok({ items_page_by_column_values: { items: [...s.items.values()].filter((i) => i.board.id === v.b && v.v.includes(i.name)) } });
       case 'create_item': return ok({ create_item: mk(v.n, v.b) });
       case 'create_subitem': return ok({ create_subitem: mk(v.n, '112', v.p) });
+      case 'create_update': { const u = { id: String(s.nextId++), item: v.i, body: v.b }; s.updates.push(u); return ok({ create_update: { id: u.id } }); }
       case 'change_multiple_column_values': { const it = s.items.get(v.i); Object.assign(it.values, JSON.parse(v.v)); return ok({ change_multiple_column_values: { id: v.i } }); }
       case 'items': return ok({ items: v.ids.map((id) => s.items.get(id)).filter(Boolean) });
       default: return new Response(JSON.stringify({ errors: [{ message: 'unknown ' + op }] }), { status: 200 });
@@ -402,21 +403,24 @@ test('monday: check, sync (create then update), ambiguous failure -> review -> r
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const items = [...fake.items.values()];
   const month = items.find((i) => i.board.id === '111');
-  const sub = items.find((i) => i.board.id === '112');
   const rev = items.find((i) => i.board.id === '222');
   assert.match(month.name, /^\d{4}\.\d{2}$/);
-  assert.equal(sub.name, '홍길동');
-  assert.deepEqual(sub.values, { text_contact: '+1 4155550100', status_1: { label: '등록 완료' }, date_1: { date: '2026-11-20' } });
+  assert.equal(items.filter((i) => i.board.id === '112').length, 0, 'no subitem');
+  assert.equal(fake.updates.length, 1);
+  assert.equal(fake.updates[0].item, month.id);
+  assert.match(fake.updates[0].body, /상담 신청 · 홍길동/);
+  assert.ok(fake.updates[0].body.includes(`[AU:${lead1.id}]`));
   assert.deepEqual(rev.values, { numbers_cost: '100000', status_pay: { label: 'SPLIT' }, check_20: { checked: 'true' } });
   let s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === lead1.id);
   assert.equal(s.state, 'synced');
-  assert.equal(s.destinations.distance.itemId, sub.id);
+  assert.equal(s.destinations.distance.itemId, month.id);
   assert.equal(s.destinations.revenue.itemId, rev.id);
   // second sync updates the same items
   const before = fake.items.size;
   r = await call('POST', 'admin/monday/sync', { cookie: admin, body: { id: lead1.id, opsRevision: 2, confirm: true } });
   assert.equal(r.status, 200);
   assert.equal(fake.items.size, before, 'no duplicates on re-sync');
+  assert.equal(fake.updates.length, 1, 'update posted only once');
   // editing a synced lead marks it pending again
   await call('PATCH', 'admin/leads', { cookie: admin, body: { id: lead1.id, opsRevision: 2, note: '수정' } });
   s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === lead1.id);
@@ -424,7 +428,7 @@ test('monday: check, sync (create then update), ambiguous failure -> review -> r
 
   // ambiguous network failure while creating -> review; further syncs are blocked
   const l2 = (await call('GET', 'admin/state', { cookie: admin })).data.leads.find((x) => x.contactType === 'kakao');
-  fake.fail = 'create_subitem';
+  fake.fail = 'create_update';
   r = await call('POST', 'admin/monday/sync', { cookie: admin, body: { id: l2.id, opsRevision: 0, confirm: true } });
   assert.equal(r.status, 502);
   s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === l2.id);
@@ -433,7 +437,8 @@ test('monday: check, sync (create then update), ambiguous failure -> review -> r
   assert.equal(r.status, 409);
   assert.equal(r.data.provider.status, 'review_required');
   // reconcile: wrong item is rejected, empty ids = nothing was created
-  fake.items.get(sub.id).name = '다른 고객';
+  const sub = { id: '777', name: '다른 고객', board: { id: '112' }, parent_item: { id: month.id }, values: {} };
+  fake.items.set(sub.id, sub);
   r = await call('POST', 'admin/monday/reconcile', { cookie: admin, body: { id: l2.id, distanceId: sub.id, revenueId: '' } });
   assert.equal(r.status, 400);
   assert.match(r.data.error, /고객 이름/);
@@ -465,20 +470,20 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   fake.items.set('900', { id: '900', name: month, board: { id: '111' }, parent_item: null, values: {} });
   let r = await call('POST', 'inquiries', { body: inquiry({ name: '김다정', country: 'KR', callingCode: '+82', phone: '1066665907', source: '스레드', course: '그림책', message: '', residence: { countryCode: 'KR', region: '울산', timezone: 'Asia/Seoul', confirmed: true } }), headers: ip });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  let sub = [...fake.items.values()].find((i) => i.name === '김다정');
-  assert.ok(sub, 'subitem created');
-  assert.equal(sub.parent_item.id, '900');
+  assert.equal([...fake.items.values()].filter((i) => i.board.id === '112').length, 0, 'no subitem');
   assert.equal([...fake.items.values()].filter((i) => i.board.id === '111').length, 1, 'no duplicate month item');
-  assert.equal(sub.values.text67, '010-6666-5907', JSON.stringify(sub.values));
-  assert.equal(sub.values.text_mkpjw31r, '한국(울산)');
-  assert.equal(sub.values.text6, '그림책 문의');
-  assert.deepEqual(sub.values.color_mkp67xev, { label: '스레드' });
-  assert.ok(sub.values.date?.date);
-  assert.equal(sub.values.color_mm0cbg10, undefined);
+  assert.equal(fake.updates.length, 1);
+  const up = fake.updates[0];
+  assert.equal(up.item, '900', 'posted on the month item');
+  assert.match(up.body, /상담 신청 · 김다정/);
+  assert.match(up.body, /연락처<\/strong>: 010-6666-5907/);
+  assert.match(up.body, /거주지<\/strong>: 한국\(울산\)/);
+  assert.match(up.body, /관심 과정<\/strong>: 그림책/);
+  assert.match(up.body, /유입 경로<\/strong>: 스레드/);
   let s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === r.data.id);
   assert.equal(s.state, 'synced');
   // unknown status labels are never created; Monday failure does not fail the submission
-  fake.fail = 'create_subitem';
+  fake.fail = 'create_update';
   r = await call('POST', 'inquiries', { body: inquiry({ name: '실패테스트', source: '기타', sourceDetail: '전단지' }), headers: ip });
   assert.equal(r.status, 200);
   s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === r.data.id);
