@@ -185,6 +185,7 @@ test('visit: per-session counting and attribution cookie', async () => {
   await call('POST', 'visit', { body: { code: 'unknown-code', referrer: '', landingUrl: `${BASE}/consult` } });
   r = await call('POST', 'visit', { cookie: admin, body: { code: link.code } });
   assert.equal(r.data.recorded, false, 'admin preview not counted');
+  assert.ok(cookieOf(r, 'au_ref')?.includes(link.code), 'admin browser still remembers the marketer link');
   r = await call('GET', 'admin/links', { cookie: admin });
   assert.equal(r.data.links[0].visits, 1, 'same session counted once');
   r = await call('GET', 'admin/state', { cookie: admin });
