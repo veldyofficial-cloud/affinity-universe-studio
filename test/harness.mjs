@@ -260,16 +260,19 @@ test('inquiries: validation, geo snapshot, attribution, idempotency, rate limit'
   ipCounter = 1;
 });
 
-test('inquiries: simple /consult form takes only name, phone and birth date', async () => {
-  const simple = (over = {}) => ({ id: crypto.randomUUID(), form: 'simple', name: '박하늘', phone: '010-2222-3333', birthDate: '160317', consent: { accepted: true }, ...over });
+test('inquiries: simple /consult form takes a class choice, name, age and phone', async () => {
+  const simple = (over = {}) => ({ id: crypto.randomUUID(), form: 'simple', course: '마케팅 잘하고 싶어요', name: '박하늘', phone: '010-2222-3333', age: '10', consent: { accepted: true }, ...over });
   const bad = [
     [{ name: '' }, /이름/],
     [{ phone: '' }, /연락처/],
     [{ phone: '1234' }, /연락처/],
     [{ phone: '+1 23' }, /자릿수/],
-    [{ birthDate: '' }, /생년월일/],
-    [{ birthDate: '2016317' }, /생년월일/],
-    [{ birthDate: '161317' }, /생년월일/],
+    [{ age: '' }, /나이/],
+    [{ age: '123' }, /나이/],
+    [{ age: '0' }, /나이/],
+    [{ age: '열살' }, /나이/],
+    [{ course: '' }, /클래스/],
+    [{ course: '아무거나' }, /클래스/],
   ];
   for (const [over, re] of bad) {
     _resetRateLimits();
@@ -279,20 +282,20 @@ test('inquiries: simple /consult form takes only name, phone and birth date', as
   }
   _resetRateLimits();
   const ok = [
-    [simple(), '+82 1022223333', '160317'],
-    [simple({ phone: '+1 (213) 555-0100', birthDate: '190102' }), '+1 2135550100', '190102'],
-    [simple({ phone: '+82 010 4444 5555' }), '+82 1044445555', '160317'],
-    [simple({ phone: '0061 412 345 678' }), '+61 412345678', '160317'],
-    [simple({ phone: '+852 9123 4567' }), '+852 91234567', '160317'],
+    [simple(), '+82 1022223333', '10'],
+    [simple({ phone: '+1 (213) 555-0100', age: '7살' }), '+1 2135550100', '7'],
+    [simple({ phone: '+82 010 4444 5555', age: '08' }), '+82 1044445555', '8'],
+    [simple({ phone: '0061 412 345 678' }), '+61 412345678', '10'],
+    [simple({ phone: '+852 9123 4567', age: '15세' }), '+852 91234567', '15'],
   ];
-  for (const [body, contact, birthDate] of ok) {
+  for (const [body, contact, age] of ok) {
     const r = await call('POST', 'inquiries', { body, headers: GEO });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const l = (await call('GET', 'admin/state', { cookie: admin })).data.leads.find((x) => x.id === body.id);
     assert.equal(l.contact, contact);
-    assert.equal(l.birthDate, birthDate);
+    assert.equal(l.age, age);
     assert.equal(l.residence, null);
-    assert.equal(l.course, '상담 후 결정');
+    assert.equal(l.course, '마케팅 잘하고 싶어요');
   }
   _resetRateLimits();
 });
@@ -516,14 +519,14 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   assert.equal(fake.updates.length, 0, '1차 never posts a 말풍선 (reserved for the 2차 survey)');
   let s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === r.data.id);
   assert.equal(s.state, 'synced');
-  // simple /consult form (name, phone, birth date only) -> subitem only, birth date in AGE
-  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', name: '이서윤', phone: '010-1234-5678', birthDate: '170405', consent: { accepted: true } }, headers: ip });
+  // simple /consult form (class choice, name, age, phone) -> subitem only, age in AGE, choice in 상담내용
+  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name: '이서윤', age: '9', phone: '010-1234-5678', consent: { accepted: true } }, headers: ip });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const simpleSub = [...fake.items.values()].find((i) => i.name === '이서윤');
   assert.equal(simpleSub.parent_item.id, '900');
   assert.equal(simpleSub.values.text67, '010-1234-5678');
-  assert.equal(simpleSub.values.text7, '170405');
-  assert.equal(simpleSub.values.text6, undefined, 'nothing to write in 상담내용');
+  assert.equal(simpleSub.values.text7, '9');
+  assert.equal(simpleSub.values.text6, '포트폴리오가 필요해요');
   assert.equal(fake.updates.length, 0);
   // unknown status labels are never created; Monday failure does not fail the submission
   fake.fail = 'create_subitem';

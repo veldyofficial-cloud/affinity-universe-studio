@@ -12,10 +12,14 @@ body.mf-body { background: #0165ff; }
 .mf-logo { display: block; width: 90px; height: 90px; object-fit: contain; }
 .mf-title { margin: 22px 0 0; font-size: 18px; font-weight: 600; line-height: 1.25; letter-spacing: 0; color: #fff; }
 .mf-sub { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: #fff; line-height: 1.5; }
-.mf-ask { margin: 36px 0 16px; font-size: 18px; font-weight: 600; letter-spacing: 0; color: #fff; }
+.mf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mf-collab { display: inline-flex; align-items: center; gap: 4px; height: 38px; margin-top: 18px; padding: 0 12px; border-radius: 30px; background: #fff; color: #000; font-size: 15px; font-weight: 500; text-decoration: none; }
+.mf-collab svg { width: 16px; height: 16px; }
+.mf-collab:hover { background: #e9e9e9; }
+.mf-ask { margin: 26px 0 16px; font-size: 18px; font-weight: 600; letter-spacing: 0; color: #fff; }
 .mf-card {
   width: 100%; background: #fff; color: var(--ink); text-align: left;
-  border-radius: var(--radius); padding: 22px 14px 12px;
+  border-radius: var(--radius); padding: 22px 10px 10px;
   box-shadow: 0 10px 24px rgba(255, 255, 255, .2);
 }
 .mf-field { display: block; margin: 0 0 14px; padding: 0 6px; font-size: 15px; color: var(--ink); }
@@ -30,12 +34,28 @@ body.mf-body { background: #0165ff; }
 .mf-help { margin: -8px 6px 14px; padding: 0 6px; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .mf .invalid { border-color: #e5484d; background: #fff6f6; }
 .mf-error { margin: 0 6px 12px; padding: 10px 14px; border-radius: 16px; background: #fff0f4; color: #b4234a; font-size: 14px; }
-#mfSubmit {
+.mf-choices { margin: 0; padding: 8px 10px 4px; border: 0; }
+.mf-choice { display: flex; align-items: center; min-height: 22px; margin: 0 0 10px; cursor: pointer; font-size: 14px; font-weight: 500; color: #8b8d98; }
+.mf-choice input { position: absolute; opacity: 0; width: 0; height: 0; }
+.mf-dot { flex: none; width: 18px; height: 18px; border: 1px solid #8b8d98; border-radius: 50%; display: grid; place-items: center; }
+.mf-choice input:checked + .mf-dot { border-color: #000; }
+.mf-choice input:checked + .mf-dot::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #000; }
+.mf-choice input:checked ~ .mf-choice-text { color: #000; }
+.mf-choice input:focus-visible + .mf-dot { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mf-choice-text { margin-left: 10px; }
+.mf-back { margin: 0 0 6px 6px; padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.mf-picked { margin: 0 6px 16px; padding: 0 6px; font-size: 16px; font-weight: 700; color: var(--ink); }
+.mf-icons { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.mf-icons div { display: flex; gap: 34px; }
+.mf-sns { display: block; width: 30px; height: 30px; }
+.mf-sns span { display: block; width: 100%; height: 100%; background: #fff; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.mf-sns:hover span { opacity: .8; }
+.mf-pink {
   display: block; width: 100%; height: 46px; margin-top: 6px; border: 0; border-radius: 30px;
   background: var(--pink); color: #fff; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer;
 }
-#mfSubmit:hover { background: var(--pink-dark); }
-#mfSubmit:disabled { opacity: .7; cursor: wait; }
+.mf-pink:hover { background: var(--pink-dark); }
+.mf-pink:disabled { opacity: .7; cursor: wait; }
 .mf :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .mf-done { padding: 24px 8px 20px; text-align: center; }
 .mf-done-icon { font-size: 40px; line-height: 1; margin-bottom: 12px; }
