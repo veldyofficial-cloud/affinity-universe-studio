@@ -31,7 +31,7 @@ Static front-end (`index.html`, `public/style.css`, `src/app.js`) plus a small V
 | `MONDAY_API_TOKEN` | for Monday | Monday personal API token (admin → Developers → My access tokens) of an account that can write to both boards. |
 | `MONDAY_DISTANCE_BOARD_ID` | for Monday | `[TEST] AF DISTANCE` board ID (the number in the board URL). |
 | `MONDAY_REVENUE_BOARD_ID` | for Monday | `[TEST] 2026 REVENUE` board ID. |
-| `MONDAY_DISTANCE_COLUMNS` | optional | JSON `{ "field": "columnId" }` for Distance **subitem** columns. Each consultation becomes a subitem named after the customer under the `YYYY.MM` month item, and the request is also posted as an update (말풍선) on that subitem. |
+| `MONDAY_DISTANCE_COLUMNS` | optional | JSON `{ "field": "columnId" }` for Distance **subitem** columns. Each consultation becomes a subitem named after the customer under the `YYYY.MM` month item, The 말풍선 of that subitem is left for the MUNIFOM survey answers (matched by phone). |
 | `MONDAY_REVENUE_COLUMNS` | optional | Same for Revenue items, for example `{"cost":"numbers","revenueStatus":"status","commission20":"checkbox","paymentDate":"date"}` |
 | `MONDAY_DISTANCE_GROUP_ID` / `MONDAY_REVENUE_GROUP_ID` | optional | Group for newly created items (defaults to the board's top group). |
 | `MONDAY_API_VERSION` | optional | Pin a Monday API version header, for example `2025-10`. |
