@@ -606,18 +606,30 @@ test('munifom: CORS, validation and one subitem under 문의폼 with clean colum
       : query.includes('boards(ids') ? { boards: [{ id: '5026530757', columns: [{ id: 'subitems', type: 'subtasks', settings_str: '{"boardIds":[5026530760]}' }] }] }
       : query.includes('items_page_by_column_values') ? { items_page_by_column_values: { items: [{ id: '9', name: '김아진', parent_item: { id: '77' } }] } }
       : query.includes('create_subitem') ? { create_subitem: { id: '500', board: { id: '5026530760' } } }
+      : query.includes('create_update') ? { create_update: { id: '700' } }
       : { change_multiple_column_values: { id: '500' } };
     return new Response(JSON.stringify({ data: d }), { status: 200 });
   };
   const s = parseSubmission({ phone: '010-4786-7213', interests: [INTERESTS[0], INTERESTS[2]], expectation: EXPECTATIONS[1], notes: '  아이패드 \n 있어요 ' });
   const r = await submitMunifom(s, { token: 't' }, fake);
-  assert.equal(r.name, '문의폼 응답 · 김아진');
-  const create = calls.find((c) => c.query.includes('create_subitem'));
-  assert.equal(create.variables.p, '2925229218');
-  const vals = JSON.parse(calls.find((c) => c.query.includes('change_multiple')).variables.v);
-  assert.equal(vals.text67, '010-4786-7213');
-  assert.equal(vals.color_mkp67xev.label, '공식 홈페이지');
-  assert.match(vals.text6, /^관심사: .+ \/ .+\n기대하는 변화: .+\n아이의 이야기·질문: 아이패드 있어요$/);
+  // matched the 1차 subitem by phone -> answers go to its 말풍선, no extra row
+  assert.equal(r.matched, true);
+  assert.equal(r.id, '9');
+  assert.ok(calls.find((c) => c.query.includes('items_page_by_column_values')).variables.v.includes('010-4786-7213'));
+  assert.ok(!calls.some((c) => c.query.includes('create_subitem')));
+  const up = calls.find((c) => c.query.includes('create_update'));
+  assert.equal(up.variables.i, '9');
+  assert.match(up.variables.b, /2차 설문 응답/);
+  assert.match(up.variables.b, /<strong>관심사<\/strong>: /);
+  assert.match(up.variables.b, /아이패드 있어요/);
+});
+
+test('munifom: phone variants match the 1차 CONTACT formats', async () => {
+  const { phoneVariants } = await import('../lib/munifom.js');
+  assert.ok(phoneVariants('01047867213').includes('010-4786-7213'));
+  assert.ok(phoneVariants('+82 10-4786-7213').includes('010-4786-7213'));
+  assert.ok(phoneVariants('+1 (415) 555-0100').includes('+1 4155550100'));
+  assert.ok(phoneVariants('+852 9123 4567').includes('+852 91234567'));
 });
 
 test('munifom: roadmap validates required answers, two-goal limit and conditional other answers', async () => {
@@ -684,6 +696,7 @@ test('munifom: roadmap stores all eight answers and reports failed answer storag
       : query.includes('boards(ids') ? { boards: [{ id: '10', columns: [{ id: 'subitems', type: 'subtasks', settings_str: '{"boardIds":[11]}' }] }] }
       : query.includes('items_page_by_column_values') ? { items_page_by_column_values: { items: [] } }
       : query.includes('create_subitem') ? { create_subitem: { id: '20', board: { id: '11' } } }
+      : query.includes('create_update') ? { create_update: { id: '30' } }
       : { change_multiple_column_values: { id: '20' } };
     return new Response(JSON.stringify({ data }), { status: 200 });
   };
@@ -698,6 +711,10 @@ test('munifom: roadmap stores all eight answers and reports failed answer storag
   }
   for (let q = 1; q <= 8; q++) assert.ok(values.text6.includes(`Q${q}.`));
   assert.ok(values.text6.includes('거주 지역 현지 시간'));
+  // no 1차 match -> row under 문의폼 plus the same answers as a 말풍선 on it
+  const rowUpdate = calls.find((c) => c.query.includes('create_update'));
+  assert.equal(rowUpdate.variables.i, '20');
+  for (let q = 1; q <= 8; q++) assert.ok(rowUpdate.variables.b.includes(`Q${q}.`));
 
   // A nonessential column error can still save the full answers in the fallback.
   calls = [];
