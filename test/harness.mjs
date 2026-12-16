@@ -260,6 +260,43 @@ test('inquiries: validation, geo snapshot, attribution, idempotency, rate limit'
   ipCounter = 1;
 });
 
+test('inquiries: simple /consult form takes only name, phone and age', async () => {
+  const simple = (over = {}) => ({ id: crypto.randomUUID(), form: 'simple', name: '박하늘', phone: '010-2222-3333', age: '10', consent: { accepted: true }, ...over });
+  const bad = [
+    [{ name: '' }, /이름/],
+    [{ phone: '' }, /연락처/],
+    [{ phone: '1234' }, /연락처/],
+    [{ phone: '+1 23' }, /자릿수/],
+    [{ age: '' }, /나이/],
+    [{ age: '열살' }, /나이/],
+    [{ age: '0' }, /나이/],
+  ];
+  for (const [over, re] of bad) {
+    _resetRateLimits();
+    const r = await call('POST', 'inquiries', { body: simple(over), headers: GEO });
+    assert.equal(r.status, 400, JSON.stringify(over));
+    assert.match(r.data.error, re);
+  }
+  _resetRateLimits();
+  const ok = [
+    [simple(), '+82 1022223333', 10],
+    [simple({ phone: '+1 (213) 555-0100', age: 7 }), '+1 2135550100', 7],
+    [simple({ phone: '+82 010 4444 5555' }), '+82 1044445555', 10],
+    [simple({ phone: '0061 412 345 678' }), '+61 412345678', 10],
+    [simple({ phone: '+852 9123 4567' }), '+852 91234567', 10],
+  ];
+  for (const [body, contact, age] of ok) {
+    const r = await call('POST', 'inquiries', { body, headers: GEO });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const l = (await call('GET', 'admin/state', { cookie: admin })).data.leads.find((x) => x.id === body.id);
+    assert.equal(l.contact, contact);
+    assert.equal(l.age, age);
+    assert.equal(l.residence, null);
+    assert.equal(l.course, '상담 후 결정');
+  }
+  _resetRateLimits();
+});
+
 test('leads: patch, opsRevision conflict, history, trash/restore, order', async () => {
   let r = await call('PATCH', 'admin/leads', { cookie: admin, body: { id: lead1.id, opsRevision: 0, status: '상담 중' } });
   assert.equal(r.status, 200);
@@ -489,6 +526,16 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   assert.match(up.body, /유입 경로<\/strong>: 스레드/);
   let s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === r.data.id);
   assert.equal(s.state, 'synced');
+  // simple /consult form (name, phone, age only) -> subitem + update with the age
+  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', name: '이서윤', phone: '010-1234-5678', age: 9, consent: { accepted: true } }, headers: ip });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const simpleSub = [...fake.items.values()].find((i) => i.name === '이서윤');
+  assert.equal(simpleSub.parent_item.id, '900');
+  assert.equal(simpleSub.values.text67, '010-1234-5678');
+  assert.equal(simpleSub.values.text6, '9세');
+  const simpleUp = fake.updates.find((u) => u.item === simpleSub.id);
+  assert.match(simpleUp.body, /나이<\/strong>: 9세/);
+  assert.doesNotMatch(simpleUp.body, /관심 과정|거주지/);
   // unknown status labels are never created; Monday failure does not fail the submission
   fake.fail = 'create_subitem';
   r = await call('POST', 'inquiries', { body: inquiry({ name: '실패테스트', source: '기타', sourceDetail: '전단지' }), headers: ip });
