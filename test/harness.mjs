@@ -262,7 +262,7 @@ test('inquiries: validation, geo snapshot, attribution, idempotency, rate limit'
 });
 
 test('inquiries: simple /consult form takes a class choice, name, age and phone', async () => {
-  const simple = (over = {}) => ({ id: crypto.randomUUID(), form: 'simple', course: '마케팅 잘하고 싶어요', name: '박하늘', phone: '010-2222-3333', age: '10', consent: { accepted: true }, ...over });
+  const simple = (over = {}) => ({ id: crypto.randomUUID(), form: 'simple', course: '마케팅 잘하고 싶어요', name: '박하늘', phone: '010-2222-3333', age: '10', area: '미국/LA', consent: { accepted: true }, ...over });
   const bad = [
     [{ name: '' }, /이름/],
     [{ phone: '' }, /연락처/],
@@ -272,6 +272,7 @@ test('inquiries: simple /consult form takes a class choice, name, age and phone'
     [{ age: '123' }, /나이/],
     [{ age: '0' }, /나이/],
     [{ age: '열살' }, /나이/],
+    [{ area: '' }, /거주 지역/],
     [{ course: '' }, /클래스/],
     [{ course: '아무거나' }, /클래스/],
   ];
@@ -521,12 +522,13 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   let s = (await call('GET', 'admin/state', { cookie: admin })).data.syncs.find((x) => x.lead_id === r.data.id);
   assert.equal(s.state, 'synced');
   // simple /consult form (class choice, name, age, phone) -> subitem only, age in AGE, choice in 상담내용
-  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name: '이서윤', age: '9', phone: '010-1234-5678', consent: { accepted: true } }, headers: ip });
+  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name: '이서윤', age: '9', area: '호주/시드니', phone: '010-1234-5678', consent: { accepted: true } }, headers: ip });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const simpleSub = [...fake.items.values()].find((i) => i.name === '이서윤');
   assert.equal(simpleSub.parent_item.id, '900');
   assert.equal(simpleSub.values.text67, '010-1234-5678');
   assert.equal(simpleSub.values.text7, '9');
+  assert.equal(simpleSub.values.text_mkpjw31r, '호주/시드니');
   assert.equal(simpleSub.values.text6, '포트폴리오가 필요해요');
   assert.equal(fake.updates.length, 0);
   // unknown status labels are never created; Monday failure does not fail the submission
@@ -638,7 +640,7 @@ test('munifom: roadmap validates required answers, two-goal limit and conditiona
   const parsed = parseSubmission(valid);
   assert.deepEqual(parsed, valid);
   assert.equal(parsed.birthDate, '050317');
-  for (const field of ['applicantName', 'phone', 'location', 'studentName', 'birthDate', 'classType', 'classLanguage', 'personality', 'preferredSchedule']) {
+  for (const field of ['applicantName', 'phone', 'studentName', 'birthDate', 'classType', 'classLanguage', 'personality', 'preferredSchedule']) {
     assert.throws(() => parseSubmission({ ...valid, [field]: '' }), { status: 400 }, `required: ${field}`);
   }
   for (const field of ['interests', 'expectations']) {
@@ -667,7 +669,7 @@ test('munifom: roadmap validates required answers, two-goal limit and conditiona
   assert.throws(() => parseSubmission({ ...valid, schemaVersion: 3 }), { status: 400 });
 });
 
-test('munifom: roadmap stores all eight answers and reports failed answer storage', async () => {
+test('munifom: roadmap stores all seven answers and reports failed answer storage', async () => {
   const { submitMunifom, parseSubmission, ROADMAP_INTERESTS, ROADMAP_EXPECTATIONS, CLASS_TYPES } = await import('../lib/munifom.js');
   const submission = parseSubmission({
     schemaVersion: 2, applicantName: '홍길동', phone: '+1 (415) 555-0100', location: '미국 LA',
@@ -702,12 +704,12 @@ test('munifom: roadmap stores all eight answers and reports failed answer storag
     if (key === 'schemaVersion') continue;
     for (const text of Array.isArray(value) ? value : [value]) assert.ok(values.text6.includes(text), `saved: ${key}`);
   }
-  for (let q = 1; q <= 8; q++) assert.ok(values.text6.includes(`Q${q}.`));
+  for (let q = 1; q <= 7; q++) assert.ok(values.text6.includes(`Q${q}.`));
   assert.ok(values.text6.includes('거주 지역 현지 시간'));
   // no 1차 match -> row under 문의폼 plus the same answers as a 말풍선 on it
   const rowUpdate = calls.find((c) => c.query.includes('create_update'));
   assert.equal(rowUpdate.variables.i, '20');
-  for (let q = 1; q <= 8; q++) assert.ok(rowUpdate.variables.b.includes(`Q${q}.`));
+  for (let q = 1; q <= 7; q++) assert.ok(rowUpdate.variables.b.includes(`Q${q}.`));
 
   // A nonessential column error can still save the full answers in the fallback.
   calls = [];
