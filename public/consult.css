@@ -62,3 +62,4 @@ body.mf-body { background: #0165ff; }
 .mf-done h2 { margin: 0 0 8px; font-size: 18px; font-weight: 700; letter-spacing: 0; color: var(--ink); }
 .mf-done p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
 .mf-foot { margin: 18px 0 0; font-size: 12px; color: rgba(255, 255, 255, .75); }
+.mf-done:focus { outline: none; }
