@@ -531,6 +531,19 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   assert.equal(simpleSub.values.text_mkpjw31r, '호주/시드니');
   assert.equal(simpleSub.values.text6, '포트폴리오가 필요해요');
   assert.equal(fake.updates.length, 0);
+  // optional extra contact, chosen channel, free text; international number keeps the typed grouping with hyphens
+  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name: '박하늘', age: '11', area: '미국/LA', phone: '+1 213 555 0100', altContact: 'sky_kakao', source: '인스타그램', message: '주말 수업도 가능한가요?', consent: { accepted: true } }, headers: ip });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const extraSub = [...fake.items.values()].find((i) => i.name === '박하늘');
+  assert.equal(extraSub.values.text67, '+1 213-555-0100 / sky_kakao');
+  assert.deepEqual(extraSub.values.color_mkp67xev, { label: '인스타그램' });
+  assert.equal(extraSub.values.text6, '포트폴리오가 필요해요 / 주말 수업도 가능한가요?');
+  r = await call('POST', 'inquiries', { body: { id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name: '정바다', age: '12', area: '영국', phone: '+447911123456', source: '기타', sourceDetail: '전단지', consent: { accepted: true } }, headers: ip });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const otherSub = [...fake.items.values()].find((i) => i.name === '정바다');
+  assert.equal(otherSub.values.text67, '+44 7911123456');
+  assert.equal(otherSub.values.color_mkp67xev, undefined);
+  assert.equal(otherSub.values.text6, '포트폴리오가 필요해요 / (유입: 전단지)');
   // unknown status labels are never created; Monday failure does not fail the submission
   fake.fail = 'create_subitem';
   r = await call('POST', 'inquiries', { body: inquiry({ name: '실패테스트', source: '기타', sourceDetail: '전단지' }), headers: ip });

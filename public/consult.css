@@ -30,7 +30,18 @@ body.mf-body { background: #0165ff; }
   border: 1.5px solid var(--line); border-radius: 23px; background: #f7f8fa;
   color: var(--ink); font: inherit; font-size: 16px;
 }
-.mf-field input:focus { outline: none; border-color: var(--blue); background: #fff; }
+.mf-field select, .mf-field textarea {
+  display: block; width: 100%; margin: 0; padding: 0 18px;
+  border: 1.5px solid var(--line); border-radius: 23px; background: #f7f8fa;
+  color: var(--ink); font: inherit; font-size: 16px; box-sizing: border-box;
+}
+.mf-field select { height: 46px; appearance: none; -webkit-appearance: none; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238b8d98' stroke-width='1.8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 18px center; }
+.mf-field select:invalid { color: #b5b7c0; }
+.mf-field textarea { min-height: 110px; padding: 12px 18px; border-radius: 18px; resize: vertical; line-height: 1.5; }
+.mf-field input:focus, .mf-field select:focus, .mf-field textarea:focus { outline: none; border-color: var(--blue); background-color: #fff; }
+.mf-opt { font-weight: 400; color: var(--muted); font-size: 13px; }
 .mf ::placeholder { color: #b5b7c0; opacity: 1; }
 .mf-help { margin: -8px 0 14px; padding: 0 4px; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .mf .invalid { border-color: #e5484d; background: #fff6f6; }
