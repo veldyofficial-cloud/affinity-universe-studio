@@ -679,7 +679,31 @@ test('munifom: roadmap validates required answers, two-goal limit and conditiona
   assert.equal(withoutOther.personalityOther, '');
   assert.equal(withoutOther.notes, '');
   assert.throws(() => parseSubmission({ ...valid, notes: '가'.repeat(2001) }), { status: 400 });
-  assert.throws(() => parseSubmission({ ...valid, schemaVersion: 3 }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, schemaVersion: 4 }), { status: 400 });
+});
+
+test('munifom: current survey (v3) requires location, keeps personality optional and stores Q1-Q8', async () => {
+  const { parseSubmission, inquiryText, munifomUpdateBody, SURVEY_INTERESTS, SURVEY_EXPECTATIONS, CLASS_TYPES } = await import('../lib/munifom.js');
+  const valid = {
+    schemaVersion: 3, applicantName: '홍길동', phone: '010-0000-0000', location: '캐나다 토론토',
+    studentName: '김하늘', birthDate: '160101', interests: [SURVEY_INTERESTS[1], '기타'], interestsOther: '종이 조형',
+    expectations: [SURVEY_EXPECTATIONS[4]], expectationsOther: '', personality: '', personalityOther: '',
+    classType: CLASS_TYPES[2], classLanguage: '상담 후 결정', notes: '',
+  };
+  assert.deepEqual(parseSubmission(valid), valid);
+  for (const field of ['applicantName', 'phone', 'location', 'studentName', 'birthDate', 'classType', 'classLanguage']) {
+    assert.throws(() => parseSubmission({ ...valid, [field]: '' }), { status: 400 }, `required: ${field}`);
+  }
+  for (const field of ['interests', 'expectations']) assert.throws(() => parseSubmission({ ...valid, [field]: [] }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, expectations: SURVEY_EXPECTATIONS.slice(0, 3) }), /최대 2개/);
+  assert.throws(() => parseSubmission({ ...valid, personality: '기타' }), { status: 400 });
+  assert.throws(() => parseSubmission({ ...valid, personality: '임의' }), { status: 400 });
+  const text = inquiryText(parseSubmission(valid));
+  for (let q = 1; q <= 8; q++) assert.ok(text.includes(`Q${q}.`));
+  assert.match(text, /Q2\. 거주 국가 및 도시: 캐나다 토론토/);
+  assert.match(text, /기타: 종이 조형/);
+  assert.match(text, /Q6\. 평소 성향: 미기재/);
+  assert.match(munifomUpdateBody(parseSubmission(valid)), /맞춤 로드맵 사전 설문지/);
 });
 
 test('munifom: roadmap stores all seven answers and reports failed answer storage', async () => {
