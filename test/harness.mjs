@@ -640,6 +640,41 @@ test('munifom: phone variants match the 1차 CONTACT formats', async () => {
   assert.ok(phoneVariants('+852 9123 4567').includes('+852 91234567'));
 });
 
+test('munifom: 1차 CONTACT with an extra contact or hyphens still gets the 말풍선', async () => {
+  const { phoneMatch, submitMunifom, parseSubmission, INTERESTS, EXPECTATIONS } = await import('../lib/munifom.js');
+  assert.equal(phoneMatch('010-4786-7213 / parent@example.com', '010 4786 7213'), 2);
+  assert.equal(phoneMatch('010-4786-7213 / 카톡 1234', '+82 10-4786-7213'), 2);
+  assert.equal(phoneMatch('+1 213-555-0100', '+1 (213) 555 0100'), 2);
+  assert.equal(phoneMatch('+1 213-555-0100 / kakao', '213-555-0100'), 1);
+  assert.equal(phoneMatch('+61 412-345-678', '0412 345 678'), 1);
+  assert.equal(phoneMatch('010-9999-7213', '010-4786-7213'), 0);
+  assert.equal(phoneMatch('카톡 ID: 01047867213', '010-4786-7213'), 0);
+  const run = async (items, phone, { searchFails = false } = {}) => {
+    const updates = [];
+    const fake = async (_u, init) => {
+      const { query, variables } = JSON.parse(init.body);
+      if (query.includes('items_page(') && searchFails) return new Response(JSON.stringify({ errors: [{ message: 'x' }] }), { status: 200 });
+      if (query.includes('create_update')) updates.push(variables.i);
+      const d = query.includes('items_page(') ? { boards: [{ items_page: { items } }] }
+        : query.includes('items(ids') ? { items: [{ id: '2925229218', board: { id: '10' } }] }
+        : query.includes('boards(ids') ? { boards: [{ id: '10', columns: [{ id: 'subitems', type: 'subtasks', settings_str: '{"boardIds":[11]}' }] }] }
+        : query.includes('items_page_by_column_values') ? { items_page_by_column_values: { items: searchFails ? [{ id: '5', name: 'exact', parent_item: { id: '77' } }] : [] } }
+        : query.includes('create_subitem') ? { create_subitem: { id: '500', board: { id: '11' } } }
+        : query.includes('create_update') ? { create_update: { id: '1' } } : { change_multiple_column_values: { id: '500' } };
+      return new Response(JSON.stringify({ data: d }), { status: 200 });
+    };
+    const r = await submitMunifom(parseSubmission({ phone, interests: [INTERESTS[0]], expectation: EXPECTATIONS[0] }), { token: 't' }, fake);
+    return { ...r, updates };
+  };
+  const item = (id, text, parent = '77') => ({ id, name: 'n' + id, parent_item: { id: parent }, column_values: [{ text }] });
+  let r = await run([item('8', '010-4786-7213 / a@b.c'), item('9', '010-4786-7213'), item('12', '010-1111-7213'), item('99', '010-4786-7213', '2925229218')], '01047867213');
+  assert.deepEqual([r.matched, r.id, r.updates], [true, '9', ['9']], 'newest 1차 row, never the 문의폼 fallback rows');
+  r = await run([item('3', '+1 213-555-0100'), item('4', '+52 213-555-0100')], '213-555-0100');
+  assert.equal(r.matched, false, 'ambiguous local number is not guessed');
+  r = await run([], '010-4786-7213', { searchFails: true });
+  assert.equal(r.id, '5', 'falls back to the exact lookup');
+});
+
 test('munifom: roadmap validates required answers, two-goal limit and conditional other answers', async () => {
   const { parseSubmission, ROADMAP_INTERESTS, ROADMAP_EXPECTATIONS, CLASS_TYPES, CLASS_LANGUAGES, PERSONALITIES } = await import('../lib/munifom.js');
   const valid = {
