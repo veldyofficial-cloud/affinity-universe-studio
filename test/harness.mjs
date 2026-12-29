@@ -553,6 +553,39 @@ test('monday: new visitor inquiry is sent automatically to the month item with d
   for (const k of Object.keys(process.env)) if (k.startsWith('MONDAY_')) delete process.env[k];
 });
 
+test('storage down: the page opens and an inquiry still reaches Monday, once', async () => {
+  const broken = new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : async () => { throw new Error('This store has been suspended.'); }) });
+  const send = async (path, body, cookie) => {
+    const res = await handle(new Request(BASE + '/api/' + path, { method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', origin: BASE, 'x-forwarded-for': '10.88.0.1', 'x-real-ip': '10.88.0.1', ...(cookie ? { cookie } : {}) } }), { store: broken });
+    return { status: res.status, data: await res.json(), cookies: res.headers.getSetCookie() };
+  };
+  let r = await send('visit', { code: 'nolinklike1', referrer: '', landingUrl: BASE + '/consult?ref=nolinklike1', timezone: 'Asia/Seoul' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.recorded, false);
+  const ref = cookieOf(r, 'au_ref');
+  assert.match(decodeURIComponent(ref), /nolinklike1/);
+  const form = (name) => ({ id: crypto.randomUUID(), form: 'simple', course: '포트폴리오가 필요해요', name, age: '9', area: '한국', phone: '010-1234-5678', consent: { accepted: true } });
+  r = await send('inquiries', form('몬데이없음'), ref);
+  assert.equal(r.status, 500, 'without storage and Monday the customer is told');
+
+  const fake = fakeMonday();
+  fake.boards[112].columns.push({ id: 'text67', title: 'CONTACT', type: 'text' }, { id: 'text6', title: '상담내용', type: 'text' });
+  process.env.MONDAY_API_TOKEN = 'tok';
+  process.env.MONDAY_DISTANCE_BOARD_ID = '111';
+  const body = form('저장소중단');
+  const [a, b] = await Promise.all([send('inquiries', body, ref), send('inquiries', body, ref)]);
+  assert.deepEqual([a.status, b.status], [200, 200], JSON.stringify([a.data, b.data]));
+  const subs = [...fake.items.values()].filter((i) => i.name === '저장소중단');
+  assert.equal(subs.length, 1, 'one subitem for one form');
+  assert.equal(subs[0].values.text67, '010-1234-5678');
+  assert.match(subs[0].values.text6, /유입 링크: nolinklike1/);
+  fake.fail = 'create_subitem';
+  r = await send('inquiries', form('둘다실패'), ref);
+  assert.notEqual(r.status, 200, 'never says received when nothing was stored');
+  for (const k of Object.keys(process.env)) if (k.startsWith('MONDAY_')) delete process.env[k];
+});
+
 test('import: backup JSON is ingested idempotently', async () => {
   const backup = {
     page: { title: '가져온 페이지', description: 'd', courses: [{ name: '픽처북', description: '' }] },
