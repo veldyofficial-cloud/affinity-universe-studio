@@ -392,7 +392,7 @@ function fakeMonday() {
     const mk = (name, board, parent) => { const id = String(s.nextId++); s.items.set(id, { id, name, board: { id: board }, parent_item: parent ? { id: parent } : null, values: {} }); return s.items.get(id); };
     switch (op) {
       case 'boards': return ok({ boards: v.ids.map((id) => boards[id]).filter(Boolean) });
-      case 'items_page_by_column_values': return ok({ items_page_by_column_values: { items: [...s.items.values()].filter((i) => i.board.id === v.b && v.v.includes(i.name)) } });
+      case 'items_page_by_column_values': return ok({ items_page_by_column_values: { items: [...s.items.values()].filter((i) => i.board.id === v.b && v.v.includes(i.name)).map((i) => ({ ...i, subitems: [...s.items.values()].filter((x) => x.parent_item?.id === i.id).map((x) => ({ ...x, created_at: '2026-12-30T00:00:00Z', column_values: Object.entries(x.values).map(([id, t]) => ({ id, text: t?.label || t?.date || String(t) })) })) })) } });
       case 'create_item': return ok({ create_item: mk(v.n, v.b) });
       case 'create_subitem': return ok({ create_subitem: mk(v.n, '112', v.p) });
       case 'create_update': { const u = { id: String(s.nextId++), item: v.i, body: v.b }; s.updates.push(u); return ok({ create_update: { id: u.id } }); }
@@ -588,6 +588,14 @@ test('storage down: the page opens and an inquiry still reaches Monday, once', a
   assert.equal((await send('inquiries', form('라벨자동'), known)).status, 200);
   assert.deepEqual(row('라벨자동').color_mm0cbg10, { label: '밸디님' });
   assert.doesNotMatch(row('라벨자동').text6, /유입 링크/);
+  // the admin page can still show them, read from Monday; nobody else can
+  const recent = async (cookie) => handle(new Request(BASE + '/api/admin/recent', { headers: { origin: BASE, ...(cookie ? { cookie } : {}) } }), { store: broken });
+  assert.notEqual((await recent()).status, 200);
+  const list = await (await recent(admin)).json();
+  const seen = list.leads.find((l) => l.name === '라벨자동');
+  assert.equal(seen.route, '밸디님'); assert.equal(seen.contact, '010-1234-5678');
+  assert.equal(list.links.find((l) => l.code === 'jnnrvgcy26').label, '밸디님');
+  assert.equal(list.links.find((l) => l.code === '5eprnacvbx').label, '');
   // no such label on the board: nothing is guessed, the code stays readable
   const unlabelled = cookieOf(await send('visit', { code: '5eprnacvbx', referrer: '', landingUrl: BASE + '/consult' }), 'au_ref');
   assert.equal((await send('inquiries', form('라벨없음'), unlabelled)).status, 200);
