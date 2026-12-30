@@ -580,6 +580,19 @@ test('storage down: the page opens and an inquiry still reaches Monday, once', a
   assert.equal(subs.length, 1, 'one subitem for one form');
   assert.equal(subs[0].values.text67, '010-1234-5678');
   assert.match(subs[0].values.text6, /유입 링크: nolinklike1/);
+
+  // a link code the site knows gets its 경로 label from the labels of the board, and no code in the text
+  fake.boards[112].columns.push({ id: 'color_mm0cbg10', title: '경로', type: 'status', settings_str: JSON.stringify({ labels: { 0: '홍길동님', 1: '밸디님', 5: '' } }) });
+  const row = (name) => [...fake.items.values()].find((i) => i.name === name).values;
+  const known = cookieOf(await send('visit', { code: 'jnnrvgcy26', referrer: '', landingUrl: BASE + '/consult?ref=jnnrvgcy26' }), 'au_ref');
+  assert.equal((await send('inquiries', form('라벨자동'), known)).status, 200);
+  assert.deepEqual(row('라벨자동').color_mm0cbg10, { label: '밸디님' });
+  assert.doesNotMatch(row('라벨자동').text6, /유입 링크/);
+  // no such label on the board: nothing is guessed, the code stays readable
+  const unlabelled = cookieOf(await send('visit', { code: '5eprnacvbx', referrer: '', landingUrl: BASE + '/consult' }), 'au_ref');
+  assert.equal((await send('inquiries', form('라벨없음'), unlabelled)).status, 200);
+  assert.equal(row('라벨없음').color_mm0cbg10, undefined);
+  assert.match(row('라벨없음').text6, /유입 링크: 5eprnacvbx/);
   fake.fail = 'create_subitem';
   r = await send('inquiries', form('둘다실패'), ref);
   assert.notEqual(r.status, 200, 'never says received when nothing was stored');
